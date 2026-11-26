@@ -1,6 +1,6 @@
-"""Helper background task (QThreadPool) supaya UI tidak freeze.
+"""Tugas & thread: jembatan ke main thread, background worker, penangkap error global.
 
-    from app.workers import run_async
+    from app.core.tasks import run_async
 
     def heavy(progress):               # parameter `progress` opsional
         for i in range(10):
@@ -13,20 +13,86 @@
 - Semua callback (on_result/on_error/on_progress/on_finished) berjalan di MAIN thread.
 - Tanpa on_error: error dicatat ke log + toast error otomatis.
 - Panggil run_async dari main thread. Jangan sentuh widget di dalam fungsi worker.
+- main.py memanggil `init()` (setelah QApplication) dan `install_error_handler(show)` sekali.
 """
 
+import functools
 import inspect
 import logging
+import sys
+import threading
 from typing import Any, Callable
 
-from PySide6.QtCore import QRunnable, QThreadPool
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
-from . import errors
-from .mainthread import call_in_main
-
-log = logging.getLogger("app.workers")
+log = logging.getLogger("app.tasks")
 
 
+# ---------- jembatan ke main thread ----------
+class _Bridge(QObject):
+    _call = Signal(object)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._call.connect(self._run)
+
+    def _run(self, fn) -> None:
+        fn()
+
+
+_bridge: _Bridge | None = None
+
+
+def init() -> None:
+    global _bridge
+    _bridge = _Bridge()  # lahir di main thread -> slot selalu jalan di main thread
+
+
+def call_in_main(fn, *args, **kwargs) -> None:
+    """Jalankan fn di main thread (aman dipanggil dari thread mana pun)."""
+    if _bridge is None:
+        raise RuntimeError("tasks.init() belum dipanggil")
+    _bridge._call.emit(functools.partial(fn, *args, **kwargs))
+
+
+# ---------- penangkap error global ----------
+_show = None  # callable(text) -> menampilkan toast error
+
+
+def _message(exc: BaseException) -> str:
+    text = str(exc) or exc.__class__.__name__
+    if len(text) > 120:
+        text = text[:117] + "..."
+    return f"Terjadi kesalahan: {text}"
+
+
+def notify_error(exc: BaseException) -> None:
+    """Tampilkan toast error (aman dari thread mana pun). Tidak mencatat log."""
+    if _show is not None:
+        call_in_main(_show, _message(exc))
+
+
+def _excepthook(exc_type, exc_value, exc_tb) -> None:
+    if issubclass(exc_type, KeyboardInterrupt):
+        sys.__excepthook__(exc_type, exc_value, exc_tb)
+        return
+    log.error("Exception tidak tertangani", exc_info=(exc_type, exc_value, exc_tb))
+    notify_error(exc_value)
+
+
+def _thread_hook(args) -> None:
+    _excepthook(args.exc_type, args.exc_value, args.exc_traceback)
+
+
+def install_error_handler(show) -> None:
+    """Pasang excepthook global (main thread & thread lain): log + show(text)."""
+    global _show
+    _show = show
+    sys.excepthook = _excepthook
+    threading.excepthook = _thread_hook
+
+
+# ---------- background worker ----------
 class Worker(QRunnable):
     def __init__(self, fn, args, kwargs, on_result, on_error, on_progress, on_finished) -> None:
         super().__init__()
@@ -51,7 +117,7 @@ class Worker(QRunnable):
             if self._on_error:
                 call_in_main(self._on_error, exc)
             else:
-                errors.notify(exc)
+                notify_error(exc)
         else:
             if self._on_result:
                 call_in_main(self._on_result, result)

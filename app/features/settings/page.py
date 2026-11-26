@@ -1,10 +1,10 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QVBoxLayout
 
-from ... import startup
-from ..components import Card, PageHeader, SettingRow, ToggleSwitch
-from ..theme import apply_theme
-from .base_page import BasePage
+from ...core import startup
+from ...ui.theme import apply_theme
+from ...ui.widgets import Card, PageHeader, SettingRow, ToggleSwitch
+from ..base import BasePage
 
 
 class SettingsPage(BasePage):

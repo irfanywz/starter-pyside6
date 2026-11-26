@@ -7,14 +7,14 @@ Frozen : BASE_DIR = folder .exe,   DATA_DIR = <folder exe>/<APP_ID>_Data
 import sys
 from pathlib import Path
 
-from .meta import DATA_DIR_NAME
+from ..meta import DATA_DIR_NAME
 
 FROZEN: bool = bool(getattr(sys, "frozen", False))
 
 BASE_DIR: Path = (
     Path(sys.executable).resolve().parent
     if FROZEN
-    else Path(__file__).resolve().parent.parent
+    else Path(__file__).resolve().parents[2]
 )
 
 DATA_DIR: Path = BASE_DIR / DATA_DIR_NAME

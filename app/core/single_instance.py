@@ -11,7 +11,7 @@ import logging
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 
-from .meta import APP_ID
+from ..meta import APP_ID
 from .paths import BASE_DIR
 
 log = logging.getLogger("app.single_instance")

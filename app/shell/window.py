@@ -1,6 +1,11 @@
+"""MainWindow: window frameless + sidebar (dari FEATURES) + halaman + toast + tray + state window.
+
+Alur: MainWindow -> FramelessRoot (#Root) -> QFrame#AppFrame -> TitleBar + (#Sidebar | QStackedWidget#Pages).
+"""
+
 import qtawesome as qta
-from PySide6.QtCore import QEvent, QObject, QSize, Qt, Signal
-from PySide6.QtGui import QIcon
+from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt
+from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtWidgets import (
     QButtonGroup,
     QFrame,
@@ -13,30 +18,53 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..core.context import AppContext
+from ..core.paths import ICON_PNG
+from ..features import FEATURES
 from ..meta import APP_DISPLAY_NAME, APP_VERSION
-from ..paths import ICON_PNG
-from .frameless import FramelessRoot
-from .pages import PAGES
-from .theme import icon_color, tokens
-from .titlebar import TitleBar
-from . import window_state
-from .toast import Toast
+from ..ui.overlays import Toast
+from ..ui.theme import icon_color, tokens
+from .frameless import FramelessRoot, TitleBar
 from .tray import AppTray
 
 
-class AppContext(QObject):
-    """Objek bersama yang dioper ke semua halaman (settings, app, sinyal global)."""
+# ---------- ukuran, posisi, maximized ----------
+def _visible(rect: QRect) -> bool:
+    """True bila bagian atas (area titlebar) masih terlihat di salah satu layar."""
+    head = QRect(rect.x(), rect.y(), rect.width(), 40)
+    for screen in QGuiApplication.screens():
+        inter = screen.availableGeometry().intersected(head)
+        if inter.width() >= 100 and inter.height() >= 20:
+            return True
+    return False
 
-    theme_changed = Signal(str)
 
-    def __init__(self, app, settings) -> None:
-        super().__init__()
-        self.app = app
-        self.settings = settings
-        self.quitting = False  # True = close benar-benar keluar (bukan ke tray)
+def _restore_geometry(win, settings) -> None:
+    area = QGuiApplication.primaryScreen().availableGeometry()
+    w = min(int(settings.get("window_width")), area.width())
+    h = min(int(settings.get("window_height")), area.height())
+    win.resize(w, h)
+    x, y = settings.get("window_x"), settings.get("window_y")
+    if isinstance(x, int) and isinstance(y, int) and _visible(QRect(x, y, w, h)):
+        win.move(x, y)
+    else:  # posisi tak ada / di luar layar -> tengah
+        win.move(area.center() - QPoint(win.width() // 2, win.height() // 2))
+    if settings.get("window_maximized"):
+        win.setWindowState(win.windowState() | Qt.WindowMaximized)
 
-    def toast(self, text: str, kind: str = "info", ms: int = 2500) -> None:
-        """Tampilkan toast. Diganti implementasinya oleh MainWindow."""
+
+def _save_geometry(win, settings) -> None:
+    maximized = win.isMaximized()
+    geo = win.normalGeometry() if (maximized or win.isMinimized()) else win.geometry()
+    settings.update(
+        {
+            "window_width": geo.width(),
+            "window_height": geo.height(),
+            "window_x": geo.x(),
+            "window_y": geo.y(),
+            "window_maximized": maximized,
+        }
+    )
 
 
 class MainWindow(QMainWindow):
@@ -50,7 +78,7 @@ class MainWindow(QMainWindow):
         self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint | Qt.WindowMinMaxButtonsHint)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setMinimumSize(640, 420)
-        window_state.restore(self, ctx.settings)
+        _restore_geometry(self, ctx.settings)
 
         # root (zona resize) -> frame (border/rounded) -> titlebar + body
         self.root = FramelessRoot(self)
@@ -64,7 +92,7 @@ class MainWindow(QMainWindow):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
 
-        self.titlebar = TitleBar(self, f"{APP_DISPLAY_NAME}")
+        self.titlebar = TitleBar(self, APP_DISPLAY_NAME)
         outer.addWidget(self.titlebar)
 
         body = QHBoxLayout()
@@ -84,21 +112,22 @@ class MainWindow(QMainWindow):
         body.addWidget(self.sidebar)
         body.addWidget(self.stack, 1)
 
+        # navigasi dari registry fitur (app/features/__init__.py)
         self.group = QButtonGroup(self)
         self.group.setExclusive(True)
         self._buttons: list[tuple[QPushButton, str]] = []
         top_btns: list[QPushButton] = []
         bottom_btns: list[QPushButton] = []
-        for i, spec in enumerate(PAGES):
-            btn = QPushButton("  " + spec.title)  # spasi = jarak ikon-teks
+        for i, feature in enumerate(FEATURES):
+            btn = QPushButton("  " + feature.title)  # spasi = jarak ikon-teks
             btn.setCheckable(True)
             btn.setCursor(Qt.PointingHandCursor)
             btn.setFocusPolicy(Qt.NoFocus)
             btn.setIconSize(QSize(18, 18))
             self.group.addButton(btn, i)
-            self._buttons.append((btn, spec.icon))
-            self.stack.addWidget(spec.factory(ctx))
-            (bottom_btns if spec.bottom else top_btns).append(btn)
+            self._buttons.append((btn, feature.icon))
+            self.stack.addWidget(feature.page(ctx))
+            (bottom_btns if feature.bottom else top_btns).append(btn)
         for btn in top_btns:
             side.addWidget(btn)
         side.addStretch(1)
@@ -149,8 +178,7 @@ class MainWindow(QMainWindow):
     # ---------- state window ----------
     def changeEvent(self, event) -> None:
         if event.type() == QEvent.WindowStateChange:
-            maximized = self.isMaximized()
-            self.frame.setProperty("maximized", maximized)
+            self.frame.setProperty("maximized", self.isMaximized())
             self.frame.style().unpolish(self.frame)
             self.frame.style().polish(self.frame)
             self.root.sync_margin()
@@ -183,7 +211,7 @@ class MainWindow(QMainWindow):
             and self.tray_ready()
         ):
             event.ignore()
-            window_state.save(self, self.ctx.settings)
+            _save_geometry(self, self.ctx.settings)
             self.hide()
             if not self._tray_hint_shown:
                 self._tray_hint_shown = True
@@ -194,7 +222,7 @@ class MainWindow(QMainWindow):
                     3000,
                 )
             return
-        window_state.save(self, self.ctx.settings)
+        _save_geometry(self, self.ctx.settings)
         self.tray.hide()
         event.accept()
         self.ctx.app.quit()

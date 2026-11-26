@@ -7,7 +7,7 @@ Sumber kebenaran = registry, bukan settings.json. Entri menjalankan exe dengan
 import logging
 import sys
 
-from .meta import APP_ID
+from ..meta import APP_ID
 from .paths import FROZEN
 
 log = logging.getLogger("app.startup")

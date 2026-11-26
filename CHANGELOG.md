@@ -3,6 +3,18 @@
 Format: [Keep a Changelog](https://keepachangelog.com). Setiap perubahan WAJIB dicatat di sini
 dan versi dinaikkan di `app/meta.py` + `pyproject.toml` (SemVer).
 
+## [0.7.0] - 2026-11-27
+### Changed
+- Struktur diubah jadi feature-based dan lebih ringkas (perilaku & tampilan tidak berubah):
+  - `app/features/<nama>/` = satu fitur (`home`, `demo`, `settings`, `about`); registry di `app/features/__init__.py` (`FEATURES`); kontrak `Feature` + `BasePage` di `features/base.py`.
+  - `app/core/` (tanpa widget): `paths`, `settings`, `logger`, `context` (AppContext + `ctx.data_dir(nama)`), `tasks`, `single_instance`, `startup`.
+  - `app/ui/` (widget bersama): `theme`, `widgets`, `overlays`.
+  - `app/shell/` (kerangka window): `window`, `frameless`, `tray`.
+  - Aturan dependensi: `core` <- `ui` <- `features` <- `shell`; fitur tidak boleh mengimpor fitur lain.
+- Peleburan file: `mainthread` + `workers` + `errors` -> `core/tasks.py`; `components/*` -> `ui/widgets.py`; `toast` + `dialogs` -> `ui/overlays.py`; `titlebar` + `frameless` -> `shell/frameless.py`; `window_state` -> `shell/window.py`; `tools/version_info.py` -> `build.py`; `rename_app` + `bump_version` + `make_icon` -> `tools/dev.py` (`rename | bump | icon`).
+- Panel demo dipindah dari Beranda ke fitur `demo/` (hapus foldernya untuk membuangnya). Beranda jadi minimal.
+- API berganti nama: `run_async` kini di `app.core.tasks`; `errors.install` -> `tasks.install_error_handler`; `mainthread.init` -> `tasks.init`; dialog di `app.ui.overlays`; `PageSpec` -> `Feature` (field `factory` -> `page`).
+
 ## [0.6.1] - 2026-11-07
 ### Removed
 - Smoke test (`tools/smoke_test.py`) beserta langkahnya di `build.py` (`--skip-test`) dan env `APP_DATA_DIR_OVERRIDE`: terlalu merepotkan dan memberi false alarm (token di komentar QSS, maximize di platform offscreen).

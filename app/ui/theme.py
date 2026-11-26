@@ -8,7 +8,7 @@ import logging
 from PySide6.QtGui import QColor, QFont, QPalette
 from PySide6.QtWidgets import QApplication
 
-from ..paths import CUSTOM_QSS, QSS_FILE
+from ..core.paths import CUSTOM_QSS, QSS_FILE
 
 log = logging.getLogger("app.theme")
 

@@ -5,10 +5,10 @@ from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
+from ...core.paths import DATA_DIR, FROZEN, LOG_DIR
 from ...meta import APP_DISPLAY_NAME, APP_VERSION
-from ...paths import DATA_DIR, FROZEN, LOG_DIR
-from ..components import Card, PageHeader
-from .base_page import BasePage
+from ...ui.widgets import Card, PageHeader
+from ..base import BasePage
 
 
 class AboutPage(BasePage):

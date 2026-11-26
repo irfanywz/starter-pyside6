@@ -5,13 +5,14 @@ import sys
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
-from app import errors, mainthread, startup
-from app.logger import setup_logging
+from app.core import startup, tasks
+from app.core.context import AppContext
+from app.core.logger import setup_logging
+from app.core.paths import ICON_PNG, ensure_dirs
+from app.core.settings import Settings
+from app.core.single_instance import SingleInstance
 from app.meta import APP_DISPLAY_NAME, APP_VERSION
-from app.paths import ICON_PNG, ensure_dirs
-from app.settings import Settings
-from app.single_instance import SingleInstance
-from app.ui.main_window import AppContext, MainWindow
+from app.shell.window import MainWindow
 from app.ui.theme import apply_theme
 
 
@@ -24,7 +25,7 @@ def main() -> int:
     app.setApplicationVersion(APP_VERSION)
     app.setWindowIcon(QIcon(str(ICON_PNG)))
     app.setQuitOnLastWindowClosed(False)  # keluar diatur MainWindow (tray)
-    mainthread.init()
+    tasks.init()
 
     instance = SingleInstance()
     if not instance.try_acquire():
@@ -38,7 +39,7 @@ def main() -> int:
     ctx = AppContext(app, settings)
     win = MainWindow(ctx)
     instance.activated.connect(win.show_window)
-    errors.install(lambda text: ctx.toast(text, "error", 4000))
+    tasks.install_error_handler(lambda text: ctx.toast(text, "error", 4000))
 
     startup.sync()
     # Dijalankan oleh startup Windows (--minimized): langsung ke tray bila tersedia.

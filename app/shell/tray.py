@@ -4,7 +4,7 @@ from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
 from ..meta import APP_DISPLAY_NAME
-from ..paths import ICON_PNG
+from ..core.paths import ICON_PNG
 
 
 class AppTray(QSystemTrayIcon):
